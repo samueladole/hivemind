@@ -10,6 +10,22 @@ from dotenv import load_dotenv
 from hivemind.graph import run_hivemind
 
 
+def _run_once(request: str, *, use_memory: bool, show_plan: bool, session_id: str | None) -> int:
+    try:
+        result = run_hivemind(request, use_memory=use_memory, session_id=session_id, return_state=True)
+    except Exception as exc:  # pragma: no cover - CLI boundary
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if show_plan and result.get("plan") is not None:
+        plan = result["plan"]
+        payload = plan.model_dump_json(indent=2) if hasattr(plan, "model_dump_json") else str(plan)
+        print(payload, file=sys.stderr)
+
+    print((result.get("final_response") or "").strip())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
 
@@ -20,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "request",
         nargs="?",
-        help="The request to send to HiveMind. If omitted, reads from stdin.",
+        help="The request to send to HiveMind. If omitted, reads from stdin (or starts chat with --chat).",
     )
     parser.add_argument(
         "--no-memory",
@@ -31,6 +47,15 @@ def main(argv: list[str] | None = None) -> int:
         "--show-plan",
         action="store_true",
         help="Print the orchestrator plan JSON to stderr before the final answer.",
+    )
+    parser.add_argument(
+        "--session-id",
+        help="Memory session id. When set, memory context is scoped to this session.",
+    )
+    parser.add_argument(
+        "--chat",
+        action="store_true",
+        help="Start an interactive chat loop (session memory enabled unless --no-memory).",
     )
     parser.add_argument(
         "--serve",
@@ -50,6 +75,24 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run("hivemind.api:app", host=args.host, port=args.port, reload=False)
         return 0
 
+    if args.chat:
+        session_id = args.session_id or "cli-chat"
+        print(f"HiveMind chat session: {session_id} (type 'exit' to quit)", file=sys.stderr)
+        while True:
+            try:
+                line = input("> ")
+            except EOFError:
+                return 0
+            request = line.strip()
+            if not request:
+                continue
+            if request.lower() in {"exit", "quit"}:
+                return 0
+            code = _run_once(request, use_memory=not args.no_memory, show_plan=args.show_plan, session_id=session_id)
+            if code != 0:
+                return code
+        # unreachable
+
     request = args.request
     if not request:
         if sys.stdin.isatty():
@@ -61,20 +104,4 @@ def main(argv: list[str] | None = None) -> int:
         print("No request provided.", file=sys.stderr)
         return 2
 
-    try:
-        result = run_hivemind(request, use_memory=not args.no_memory, return_state=True)
-    except Exception as exc:  # pragma: no cover - CLI boundary
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
-
-    if args.show_plan and result.get("plan") is not None:
-        plan = result["plan"]
-        payload = plan.model_dump_json(indent=2) if hasattr(plan, "model_dump_json") else str(plan)
-        print(payload, file=sys.stderr)
-
-    print((result.get("final_response") or "").strip())
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    return _run_once(request, use_memory=not args.no_memory, show_plan=args.show_plan, session_id=args.session_id)

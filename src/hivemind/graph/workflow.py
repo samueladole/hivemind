@@ -101,6 +101,7 @@ def run_hivemind(
     *,
     model=None,
     use_memory: bool | None = None,
+    session_id: str | None = None,
     return_state: bool = False,
 ) -> str | HiveMindState:
     """Run the HiveMind graph for a single user request.
@@ -111,10 +112,19 @@ def run_hivemind(
     memory_context = ""
     if memory_enabled:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
-        memory_context = store.recent_context(limit=max(0, settings.hivemind_memory_max_runs))
+        memory_context = store.recent_context(
+            limit=max(0, settings.hivemind_memory_max_runs),
+            session_id=session_id,
+        )
 
     app = build_hivemind_graph(model=model)
-    result = app.invoke({"request": request, "memory_context": memory_context})
+    result = app.invoke(
+        {
+            "request": request,
+            "memory_context": memory_context,
+            "session_id": session_id or "",
+        }
+    )
 
     if memory_enabled:
         # persist only successful final responses
@@ -124,6 +134,7 @@ def run_hivemind(
             store.append(
                 {
                     "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "session_id": session_id,
                     "request": request,
                     "plan": plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None,
                     "research_output": result.get("research_output", ""),

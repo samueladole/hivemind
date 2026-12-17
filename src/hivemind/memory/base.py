@@ -12,12 +12,12 @@ class MemoryStore(ABC):
         """Persist a run record."""
 
     @abstractmethod
-    def load(self, limit: int | None = None) -> list[dict[str, Any]]:
+    def load(self, limit: int | None = None, session_id: str | None = None) -> list[dict[str, Any]]:
         """Load stored run records, newest-last."""
 
-    def recent_context(self, limit: int = 3) -> str:
+    def recent_context(self, limit: int = 3, session_id: str | None = None) -> str:
         """Return a compact text summary of recent runs for prompt context."""
-        records = self.load(limit=limit)
+        records = self.load(limit=limit, session_id=session_id)
         if not records:
             return ""
         chunks: list[str] = []

@@ -21,7 +21,7 @@ class JSONLMemoryStore(MemoryStore):
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
-    def load(self, limit: int | None = None) -> list[dict[str, Any]]:
+    def load(self, limit: int | None = None, session_id: str | None = None) -> list[dict[str, Any]]:
         if not self.path.exists():
             return []
         records: list[dict[str, Any]] = []
@@ -34,8 +34,25 @@ class JSONLMemoryStore(MemoryStore):
                     obj = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if isinstance(obj, dict):
-                    records.append(obj)
+                if not isinstance(obj, dict):
+                    continue
+                if session_id is not None and obj.get("session_id") != session_id:
+                    continue
+                records.append(obj)
         if limit is None or limit <= 0:
             return records
         return records[-limit:]
+
+    def recent_context(self, limit: int = 3, session_id: str | None = None) -> str:
+        """Return a compact text summary of recent runs for prompt context."""
+        records = self.load(limit=limit, session_id=session_id)
+        if not records:
+            return ""
+        chunks: list[str] = []
+        for rec in records:
+            req = str(rec.get("request", "")).strip()
+            resp = str(rec.get("final_response", "")).strip()
+            if not req or not resp:
+                continue
+            chunks.append(f"User: {req}\nAssistant: {resp}")
+        return "\n\n".join(chunks)
