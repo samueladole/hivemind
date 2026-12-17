@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+from typing import Any
+
 from langgraph.graph import END, START, StateGraph
 
 from hivemind.agents import (
@@ -9,22 +12,34 @@ from hivemind.agents import (
     ResearchAgent,
     ReviewerAgent,
 )
+from hivemind.config import settings
+from hivemind.memory import JSONLMemoryStore
 from hivemind.schema import HiveMindState
 from hivemind.services import get_chat_model
+from hivemind.tools import get_builtin_tools
+
+
+def _build_context(state: HiveMindState) -> str:
+    parts = [f"User request:\n{state['request']}"]
+    memory_context = (state.get("memory_context") or "").strip()
+    if memory_context:
+        parts.append(f"Relevant prior interactions (local memory):\n{memory_context}")
+    return "\n\n".join(parts)
 
 
 def build_hivemind_graph(model=None):
-    """Build the MVP HiveMind orchestration graph.
+    """Build the HiveMind orchestration graph.
 
-    The graph is intentionally simple and deterministic:
+    Flow:
     orchestrate -> execute selected specialists -> review.
     """
     model = model or get_chat_model()
+    tools = get_builtin_tools()
     orchestrator = OrchestratorAgent(model)
     specialists = {
-        "research": ResearchAgent(model),
-        "coding": CodingAgent(model),
-        "analysis": AnalysisAgent(model),
+        "research": ResearchAgent(model, tools=tools),
+        "coding": CodingAgent(model, tools=tools),
+        "analysis": AnalysisAgent(model, tools=tools),
     }
     reviewer = ReviewerAgent(model)
 
@@ -35,6 +50,7 @@ def build_hivemind_graph(model=None):
     def execute_specialists(state: HiveMindState) -> HiveMindState:
         plan = state["plan"]
         updates: HiveMindState = {}
+        context = _build_context(state)
         # preserve orchestrator order but run each role once
         seen: set[str] = set()
         for task in plan.tasks:
@@ -42,7 +58,7 @@ def build_hivemind_graph(model=None):
                 continue
             seen.add(task.agent)
             agent = specialists[task.agent]
-            output = agent.run(task.instruction, context=state["request"])
+            output = agent.run(task.instruction, context=context)
             if task.agent == "research":
                 updates["research_output"] = output
             elif task.agent == "coding":
@@ -58,7 +74,13 @@ def build_hivemind_graph(model=None):
             "coding": state.get("coding_output", ""),
             "analysis": state.get("analysis_output", ""),
         }
-        final = reviewer.review(state["request"], outputs, plan.final_instruction)
+        context = _build_context(state)
+        final = reviewer.review(
+            request=state["request"],
+            outputs=outputs,
+            final_instruction=plan.final_instruction,
+            context=context,
+        )
         return {"review_output": final, "final_response": final}
 
     graph = StateGraph(HiveMindState)
@@ -74,8 +96,43 @@ def build_hivemind_graph(model=None):
     return graph.compile()
 
 
-def run_hivemind(request: str, *, model=None) -> str:
-    """Run the HiveMind graph for a single user request."""
+def run_hivemind(
+    request: str,
+    *,
+    model=None,
+    use_memory: bool | None = None,
+    return_state: bool = False,
+) -> str | HiveMindState:
+    """Run the HiveMind graph for a single user request.
+
+    When `return_state` is True, returns the full final graph state.
+    """
+    memory_enabled = settings.hivemind_memory_enabled if use_memory is None else use_memory
+    memory_context = ""
+    if memory_enabled:
+        store = JSONLMemoryStore(settings.hivemind_memory_path)
+        memory_context = store.recent_context(limit=max(0, settings.hivemind_memory_max_runs))
+
     app = build_hivemind_graph(model=model)
-    result = app.invoke({"request": request})
-    return result.get("final_response", "").strip()
+    result = app.invoke({"request": request, "memory_context": memory_context})
+
+    if memory_enabled:
+        # persist only successful final responses
+        if result.get("final_response"):
+            store = JSONLMemoryStore(settings.hivemind_memory_path)
+            plan = result.get("plan")
+            store.append(
+                {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "request": request,
+                    "plan": plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None,
+                    "research_output": result.get("research_output", ""),
+                    "coding_output": result.get("coding_output", ""),
+                    "analysis_output": result.get("analysis_output", ""),
+                    "final_response": result.get("final_response", ""),
+                }
+            )
+
+    if return_state:
+        return result
+    return (result.get("final_response") or "").strip()

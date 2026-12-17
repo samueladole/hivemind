@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     hivemind_provider: str = "openai"
     hivemind_model: str = "gpt-4o-mini"
     hivemind_temperature: float = 0.2
+    hivemind_memory_enabled: bool = True
+    hivemind_memory_path: str = ".hivemind/memory.jsonl"
+    hivemind_memory_max_runs: int = 3
 
 
 settings = Settings()

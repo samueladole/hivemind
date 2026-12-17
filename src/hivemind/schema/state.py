@@ -30,6 +30,7 @@ class HiveMindState(TypedDict, total=False):
     """Shared LangGraph state for a HiveMind run."""
 
     request: str
+    memory_context: str
     messages: list[BaseMessage]
     plan: OrchestratorPlan
     research_output: str
