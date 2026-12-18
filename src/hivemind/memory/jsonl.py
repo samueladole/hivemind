@@ -43,6 +43,31 @@ class JSONLMemoryStore(MemoryStore):
             return records
         return records[-limit:]
 
+    def list_sessions(self) -> list[str]:
+        """Return session IDs that have stored records (in first-seen order)."""
+        if not self.path.exists():
+            return []
+        seen: set[str] = set()
+        sessions: list[str] = []
+        with self.path.open("r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                sid = obj.get("session_id")
+                if not isinstance(sid, str) or not sid:
+                    continue
+                if sid not in seen:
+                    seen.add(sid)
+                    sessions.append(sid)
+        return sessions
+
     def recent_context(self, limit: int = 3, session_id: str | None = None) -> str:
         """Return a compact text summary of recent runs for prompt context."""
         records = self.load(limit=limit, session_id=session_id)

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from dotenv import load_dotenv
 
+from hivemind.config import settings
 from hivemind.graph import run_hivemind
+from hivemind.memory import JSONLMemoryStore
 
 
 def _run_once(request: str, *, use_memory: bool, show_plan: bool, session_id: str | None) -> int:
@@ -58,6 +61,22 @@ def main(argv: list[str] | None = None) -> int:
         help="Start an interactive chat loop (session memory enabled unless --no-memory).",
     )
     parser.add_argument(
+        "--history",
+        action="store_true",
+        help="Print stored run history as JSON and exit.",
+    )
+    parser.add_argument(
+        "--list-sessions",
+        action="store_true",
+        help="List stored memory session IDs and exit.",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="Max records/sessions to show for --history/--list-sessions.",
+    )
+    parser.add_argument(
         "--serve",
         action="store_true",
         help="Start the FastAPI server instead of running a single request.",
@@ -65,6 +84,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="Host for --serve mode.")
     parser.add_argument("--port", type=int, default=8000, help="Port for --serve mode.")
     args = parser.parse_args(argv)
+
+    if args.list_sessions:
+        store = JSONLMemoryStore(settings.hivemind_memory_path)
+        sessions = store.list_sessions()
+        if args.limit > 0:
+            sessions = sessions[-args.limit:]
+        print(json.dumps(sessions, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.history:
+        store = JSONLMemoryStore(settings.hivemind_memory_path)
+        records = store.load(limit=args.limit, session_id=args.session_id)
+        print(json.dumps(records, ensure_ascii=False, indent=2))
+        return 0
 
     if args.serve:
         try:

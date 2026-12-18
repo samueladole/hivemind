@@ -1,9 +1,13 @@
 from __future__ import annotations
 
-from fastapi import FastAPI
+from typing import Any
+
+from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field
 
+from hivemind.config import settings
 from hivemind.graph import run_hivemind
+from hivemind.memory import JSONLMemoryStore
 
 
 class RunRequest(BaseModel):
@@ -17,6 +21,15 @@ class RunResponse(BaseModel):
     final_response: str
     session_id: str | None = None
     plan: dict | None = None
+
+
+class SessionsResponse(BaseModel):
+    sessions: list[str]
+
+
+class HistoryResponse(BaseModel):
+    session_id: str | None
+    records: list[dict[str, Any]]
 
 
 app = FastAPI(title="HiveMind", version="0.1.0")
@@ -41,3 +54,19 @@ def run(req: RunRequest) -> RunResponse:
         session_id=req.session_id,
         plan=plan.model_dump() if req.include_plan and plan is not None and hasattr(plan, "model_dump") else None,
     )
+
+
+@app.get("/sessions", response_model=SessionsResponse)
+def list_sessions() -> SessionsResponse:
+    store = JSONLMemoryStore(settings.hivemind_memory_path)
+    return SessionsResponse(sessions=store.list_sessions())
+
+
+@app.get("/history", response_model=HistoryResponse)
+def get_history(
+    session_id: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=0),
+) -> HistoryResponse:
+    store = JSONLMemoryStore(settings.hivemind_memory_path)
+    records = store.load(limit=limit, session_id=session_id)
+    return HistoryResponse(session_id=session_id, records=records)
