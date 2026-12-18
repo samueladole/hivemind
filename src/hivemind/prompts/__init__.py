@@ -1,3 +1,4 @@
+from .system_catalog import AGENT_PROMPTS
 from .agents import (
     ANALYSIS_PROMPT,
     CODING_PROMPT,
@@ -7,6 +8,7 @@ from .agents import (
 )
 
 __all__ = [
+    "AGENT_PROMPTS",
     "ANALYSIS_PROMPT",
     "CODING_PROMPT",
     "ORCHESTRATOR_PROMPT",

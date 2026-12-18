@@ -9,18 +9,22 @@ import sys
 from dotenv import load_dotenv
 
 from hivemind.config import settings
-from hivemind.graph import run_hivemind
+from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
+from hivemind.prompts.catalog import list_profiles
 
 
-def _run_once(request: str, *, use_memory: bool, show_plan: bool, session_id: str | None) -> int:
+def _run_once(request: str, *, use_memory: bool, show_plan: bool, session_id: str | None, profile: str | None) -> int:
     try:
-        result = run_hivemind(request, use_memory=use_memory, session_id=session_id, return_state=True)
+        if profile:
+            result = run_profile(request, profile=profile, use_memory=use_memory, session_id=session_id, return_state=True)
+        else:
+            result = run_hivemind(request, use_memory=use_memory, session_id=session_id, return_state=True)
     except Exception as exc:  # pragma: no cover - CLI boundary
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    if show_plan and result.get("plan") is not None:
+    if show_plan and (not profile) and result.get("plan") is not None:
         plan = result["plan"]
         payload = plan.model_dump_json(indent=2) if hasattr(plan, "model_dump_json") else str(plan)
         print(payload, file=sys.stderr)
@@ -40,6 +44,15 @@ def main(argv: list[str] | None = None) -> int:
         "request",
         nargs="?",
         help="The request to send to HiveMind. If omitted, reads from stdin (or starts chat with --chat).",
+    )
+    parser.add_argument(
+        "--profile",
+        help="Run a single agent profile directly (bypasses orchestrator graph). Use --list-profiles to see options.",
+    )
+    parser.add_argument(
+        "--list-profiles",
+        action="store_true",
+        help="List available single-agent prompt profiles and exit.",
     )
     parser.add_argument(
         "--no-memory",
@@ -85,6 +98,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8000, help="Port for --serve mode.")
     args = parser.parse_args(argv)
 
+    if args.list_profiles:
+        print(json.dumps(list_profiles(), ensure_ascii=False, indent=2))
+        return 0
+
     if args.list_sessions:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
         sessions = store.list_sessions()
@@ -110,7 +127,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.chat:
         session_id = args.session_id or "cli-chat"
-        print(f"HiveMind chat session: {session_id} (type 'exit' to quit)", file=sys.stderr)
+        mode = f"profile={args.profile}" if args.profile else "orchestrated"
+        print(f"HiveMind chat session: {session_id} ({mode}, type 'exit' to quit)", file=sys.stderr)
         while True:
             try:
                 line = input("> ")
@@ -121,7 +139,13 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             if request.lower() in {"exit", "quit"}:
                 return 0
-            code = _run_once(request, use_memory=not args.no_memory, show_plan=args.show_plan, session_id=session_id)
+            code = _run_once(
+                request,
+                use_memory=not args.no_memory,
+                show_plan=args.show_plan,
+                session_id=session_id,
+                profile=args.profile,
+            )
             if code != 0:
                 return code
         # unreachable
@@ -137,4 +161,10 @@ def main(argv: list[str] | None = None) -> int:
         print("No request provided.", file=sys.stderr)
         return 2
 
-    return _run_once(request, use_memory=not args.no_memory, show_plan=args.show_plan, session_id=args.session_id)
+    return _run_once(
+        request,
+        use_memory=not args.no_memory,
+        show_plan=args.show_plan,
+        session_id=args.session_id,
+        profile=args.profile,
+    )

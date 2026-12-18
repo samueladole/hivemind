@@ -6,8 +6,9 @@ from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field
 
 from hivemind.config import settings
-from hivemind.graph import run_hivemind
+from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
+from hivemind.prompts.catalog import list_profiles
 
 
 class RunRequest(BaseModel):
@@ -15,11 +16,13 @@ class RunRequest(BaseModel):
     use_memory: bool = True
     include_plan: bool = False
     session_id: str | None = None
+    profile: str | None = None
 
 
 class RunResponse(BaseModel):
     final_response: str
     session_id: str | None = None
+    profile: str | None = None
     plan: dict | None = None
 
 
@@ -32,6 +35,10 @@ class HistoryResponse(BaseModel):
     records: list[dict[str, Any]]
 
 
+class ProfilesResponse(BaseModel):
+    profiles: list[str]
+
+
 app = FastAPI(title="HiveMind", version="0.1.0")
 
 
@@ -42,6 +49,21 @@ def health() -> dict[str, str]:
 
 @app.post("/run", response_model=RunResponse)
 def run(req: RunRequest) -> RunResponse:
+    if req.profile:
+        result = run_profile(
+            req.request,
+            profile=req.profile,
+            use_memory=req.use_memory,
+            session_id=req.session_id,
+            return_state=True,
+        )
+        return RunResponse(
+            final_response=(result.get("final_response") or "").strip(),
+            session_id=req.session_id,
+            profile=req.profile,
+            plan=None,
+        )
+
     result = run_hivemind(
         req.request,
         use_memory=req.use_memory,
@@ -52,6 +74,7 @@ def run(req: RunRequest) -> RunResponse:
     return RunResponse(
         final_response=(result.get("final_response") or "").strip(),
         session_id=req.session_id,
+        profile=None,
         plan=plan.model_dump() if req.include_plan and plan is not None and hasattr(plan, "model_dump") else None,
     )
 
@@ -70,3 +93,8 @@ def get_history(
     store = JSONLMemoryStore(settings.hivemind_memory_path)
     records = store.load(limit=limit, session_id=session_id)
     return HistoryResponse(session_id=session_id, records=records)
+
+
+@app.get("/profiles", response_model=ProfilesResponse)
+def profiles() -> ProfilesResponse:
+    return ProfilesResponse(profiles=list_profiles())
