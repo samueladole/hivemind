@@ -17,12 +17,17 @@ class RunRequest(BaseModel):
     include_plan: bool = False
     session_id: str | None = None
     profile: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    temperature: float | None = None
 
 
 class RunResponse(BaseModel):
     final_response: str
     session_id: str | None = None
     profile: str | None = None
+    provider: str | None = None
+    model: str | None = None
     plan: dict | None = None
 
 
@@ -58,6 +63,9 @@ def run(req: RunRequest) -> RunResponse:
         result = run_profile(
             req.request,
             profile=req.profile,
+            provider=req.provider,
+            model_name=req.model,
+            temperature=req.temperature,
             use_memory=req.use_memory,
             session_id=req.session_id,
             return_state=True,
@@ -66,11 +74,16 @@ def run(req: RunRequest) -> RunResponse:
             final_response=(result.get("final_response") or "").strip(),
             session_id=req.session_id,
             profile=req.profile,
+            provider=result.get("provider"),
+            model=result.get("model_name"),
             plan=None,
         )
 
     result = run_hivemind(
         req.request,
+        provider=req.provider,
+        model_name=req.model,
+        temperature=req.temperature,
         use_memory=req.use_memory,
         session_id=req.session_id,
         return_state=True,
@@ -80,6 +93,8 @@ def run(req: RunRequest) -> RunResponse:
         final_response=(result.get("final_response") or "").strip(),
         session_id=req.session_id,
         profile=None,
+        provider=result.get("provider"),
+        model=result.get("model_name"),
         plan=plan.model_dump() if req.include_plan and plan is not None and hasattr(plan, "model_dump") else None,
     )
 

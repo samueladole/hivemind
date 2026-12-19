@@ -14,12 +14,39 @@ from hivemind.memory import JSONLMemoryStore
 from hivemind.prompts.catalog import list_profiles
 
 
-def _run_once(request: str, *, use_memory: bool, show_plan: bool, session_id: str | None, profile: str | None) -> int:
+def _run_once(
+    request: str,
+    *,
+    use_memory: bool,
+    show_plan: bool,
+    session_id: str | None,
+    profile: str | None,
+    provider: str | None,
+    model_name: str | None,
+    temperature: float | None,
+) -> int:
     try:
         if profile:
-            result = run_profile(request, profile=profile, use_memory=use_memory, session_id=session_id, return_state=True)
+            result = run_profile(
+                request,
+                profile=profile,
+                provider=provider,
+                model_name=model_name,
+                temperature=temperature,
+                use_memory=use_memory,
+                session_id=session_id,
+                return_state=True,
+            )
         else:
-            result = run_hivemind(request, use_memory=use_memory, session_id=session_id, return_state=True)
+            result = run_hivemind(
+                request,
+                provider=provider,
+                model_name=model_name,
+                temperature=temperature,
+                use_memory=use_memory,
+                session_id=session_id,
+                return_state=True,
+            )
     except Exception as exc:  # pragma: no cover - CLI boundary
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -53,6 +80,20 @@ def main(argv: list[str] | None = None) -> int:
         "--list-profiles",
         action="store_true",
         help="List available single-agent prompt profiles and exit.",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=["openai", "anthropic"],
+        help="LLM provider override for this run (default: configured HIVEMIND_PROVIDER).",
+    )
+    parser.add_argument(
+        "--model",
+        help="Model name override for this run (default: configured HIVEMIND_MODEL).",
+    )
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        help="Temperature override for this run (default: configured HIVEMIND_TEMPERATURE).",
     )
     parser.add_argument(
         "--no-memory",
@@ -157,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
                 show_plan=args.show_plan,
                 session_id=session_id,
                 profile=args.profile,
+                provider=args.provider,
+                model_name=args.model,
+                temperature=args.temperature,
             )
             if code != 0:
                 return code
@@ -179,4 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         show_plan=args.show_plan,
         session_id=args.session_id,
         profile=args.profile,
+        provider=args.provider,
+        model_name=args.model,
+        temperature=args.temperature,
     )

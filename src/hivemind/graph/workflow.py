@@ -27,13 +27,13 @@ def _build_context(state: HiveMindState) -> str:
     return "\n\n".join(parts)
 
 
-def build_hivemind_graph(model=None):
+def build_hivemind_graph(model=None, *, provider: str | None = None, model_name: str | None = None, temperature: float | None = None):
     """Build the HiveMind orchestration graph.
 
     Flow:
     orchestrate -> execute selected specialists -> review.
     """
-    model = model or get_chat_model()
+    model = model or get_chat_model(provider=provider, model=model_name, temperature=temperature)
     tools = get_builtin_tools()
     orchestrator = OrchestratorAgent(model)
     specialists = {
@@ -100,6 +100,9 @@ def run_hivemind(
     request: str,
     *,
     model=None,
+    provider: str | None = None,
+    model_name: str | None = None,
+    temperature: float | None = None,
     use_memory: bool | None = None,
     session_id: str | None = None,
     return_state: bool = False,
@@ -117,7 +120,7 @@ def run_hivemind(
             session_id=session_id,
         )
 
-    app = build_hivemind_graph(model=model)
+    app = build_hivemind_graph(model=model, provider=provider, model_name=model_name, temperature=temperature)
     result = app.invoke(
         {
             "request": request,
@@ -125,6 +128,12 @@ def run_hivemind(
             "session_id": session_id or "",
         }
     )
+
+    # attach run metadata for callers/CLI JSON output
+    result["provider"] = (provider or settings.hivemind_provider)
+    result["model_name"] = (model_name or settings.hivemind_model)
+    if temperature is not None:
+        result["temperature"] = temperature
 
     if memory_enabled:
         # persist only successful final responses
@@ -135,6 +144,9 @@ def run_hivemind(
                 {
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                     "session_id": session_id,
+                    "mode": "orchestrated",
+                    "provider": result.get("provider"),
+                    "model": result.get("model_name"),
                     "request": request,
                     "plan": plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None,
                     "research_output": result.get("research_output", ""),

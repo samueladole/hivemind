@@ -16,6 +16,9 @@ def run_profile(
     *,
     profile: str,
     model=None,
+    provider: str | None = None,
+    model_name: str | None = None,
+    temperature: float | None = None,
     use_memory: bool | None = None,
     session_id: str | None = None,
     return_state: bool = False,
@@ -30,7 +33,7 @@ def run_profile(
             session_id=session_id,
         )
 
-    model = model or get_chat_model()
+    model = model or get_chat_model(provider=provider, model=model_name, temperature=temperature)
     agent = BaseAgent(
         name=profile,
         system_prompt=get_profile_prompt(profile),
@@ -46,8 +49,12 @@ def run_profile(
         "request": request,
         "session_id": session_id or "",
         "profile": profile,
+        "provider": provider or settings.hivemind_provider,
+        "model_name": model_name or settings.hivemind_model,
         "final_response": response,
     }
+    if temperature is not None:
+        result["temperature"] = temperature
 
     if memory_enabled and response:
         store.append(
@@ -56,6 +63,8 @@ def run_profile(
                 "session_id": session_id,
                 "mode": "profile",
                 "profile": profile,
+                "provider": result["provider"],
+                "model": result["model_name"],
                 "request": request,
                 "final_response": response,
             }
