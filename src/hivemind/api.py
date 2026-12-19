@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from hivemind.config import settings
@@ -20,6 +20,7 @@ class RunRequest(BaseModel):
     provider: str | None = None
     model: str | None = None
     temperature: float | None = None
+    dry_run: bool = False
 
 
 class RunResponse(BaseModel):
@@ -28,6 +29,7 @@ class RunResponse(BaseModel):
     profile: str | None = None
     provider: str | None = None
     model: str | None = None
+    selected_agents: list[str] | None = None
     plan: dict | None = None
 
 
@@ -60,6 +62,8 @@ def health() -> dict[str, str]:
 @app.post("/run", response_model=RunResponse)
 def run(req: RunRequest) -> RunResponse:
     if req.profile:
+        if req.dry_run:
+            raise HTTPException(status_code=400, detail="dry_run is only supported for orchestrated runs (no profile).")
         result = run_profile(
             req.request,
             profile=req.profile,
@@ -76,6 +80,7 @@ def run(req: RunRequest) -> RunResponse:
             profile=req.profile,
             provider=result.get("provider"),
             model=result.get("model_name"),
+            selected_agents=None,
             plan=None,
         )
 
@@ -86,6 +91,7 @@ def run(req: RunRequest) -> RunResponse:
         temperature=req.temperature,
         use_memory=req.use_memory,
         session_id=req.session_id,
+        dry_run=req.dry_run,
         return_state=True,
     )
     plan = result.get("plan")
@@ -95,6 +101,7 @@ def run(req: RunRequest) -> RunResponse:
         profile=None,
         provider=result.get("provider"),
         model=result.get("model_name"),
+        selected_agents=result.get("selected_agents"),
         plan=plan.model_dump() if req.include_plan and plan is not None and hasattr(plan, "model_dump") else None,
     )
 

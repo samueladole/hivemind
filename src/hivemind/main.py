@@ -24,9 +24,13 @@ def _run_once(
     provider: str | None,
     model_name: str | None,
     temperature: float | None,
+    dry_run: bool,
 ) -> int:
     try:
         if profile:
+            if dry_run:
+                print("Error: --dry-run is only supported for orchestrated runs (not --profile).", file=sys.stderr)
+                return 2
             result = run_profile(
                 request,
                 profile=profile,
@@ -45,6 +49,7 @@ def _run_once(
                 temperature=temperature,
                 use_memory=use_memory,
                 session_id=session_id,
+                dry_run=dry_run,
                 return_state=True,
             )
     except Exception as exc:  # pragma: no cover - CLI boundary
@@ -55,6 +60,19 @@ def _run_once(
         plan = result["plan"]
         payload = plan.model_dump_json(indent=2) if hasattr(plan, "model_dump_json") else str(plan)
         print(payload, file=sys.stderr)
+
+    if dry_run and not profile:
+        plan = result.get("plan")
+        payload = {
+            "request": result.get("request"),
+            "session_id": result.get("session_id") or None,
+            "provider": result.get("provider"),
+            "model": result.get("model_name"),
+            "selected_agents": result.get("selected_agents", []),
+            "plan": plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
 
     print((result.get("final_response") or "").strip())
     return 0
@@ -94,6 +112,11 @@ def main(argv: list[str] | None = None) -> int:
         "--temperature",
         type=float,
         help="Temperature override for this run (default: configured HIVEMIND_TEMPERATURE).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Plan only (orchestrator routing) and print JSON; do not execute specialists.",
     )
     parser.add_argument(
         "--no-memory",
@@ -201,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
                 provider=args.provider,
                 model_name=args.model,
                 temperature=args.temperature,
+                dry_run=args.dry_run,
             )
             if code != 0:
                 return code
@@ -226,4 +250,5 @@ def main(argv: list[str] | None = None) -> int:
         provider=args.provider,
         model_name=args.model,
         temperature=args.temperature,
+        dry_run=args.dry_run,
     )

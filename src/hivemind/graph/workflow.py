@@ -96,6 +96,35 @@ def build_hivemind_graph(model=None, *, provider: str | None = None, model_name:
     return graph.compile()
 
 
+def _plan_only(
+    request: str,
+    *,
+    model=None,
+    provider: str | None = None,
+    model_name: str | None = None,
+    temperature: float | None = None,
+) -> HiveMindState:
+    model = model or get_chat_model(provider=provider, model=model_name, temperature=temperature)
+    orchestrator = OrchestratorAgent(model)
+    plan = orchestrator.plan(request)
+    selected_agents = []
+    seen: set[str] = set()
+    for task in plan.tasks:
+        if task.agent in seen:
+            continue
+        seen.add(task.agent)
+        selected_agents.append(task.agent)
+    return {
+        "request": request,
+        "plan": plan,
+        "selected_agents": selected_agents,
+        "provider": (provider or settings.hivemind_provider),
+        "model_name": (model_name or settings.hivemind_model),
+        "dry_run": True,
+        "final_response": "",
+    }
+
+
 def run_hivemind(
     request: str,
     *,
@@ -105,6 +134,7 @@ def run_hivemind(
     temperature: float | None = None,
     use_memory: bool | None = None,
     session_id: str | None = None,
+    dry_run: bool = False,
     return_state: bool = False,
 ) -> str | HiveMindState:
     """Run the HiveMind graph for a single user request.
@@ -112,6 +142,20 @@ def run_hivemind(
     When `return_state` is True, returns the full final graph state.
     """
     memory_enabled = settings.hivemind_memory_enabled if use_memory is None else use_memory
+
+    if dry_run:
+        result = _plan_only(
+            request,
+            model=model,
+            provider=provider,
+            model_name=model_name,
+            temperature=temperature,
+        )
+        result["session_id"] = session_id or ""
+        if return_state:
+            return result
+        return ""
+
     memory_context = ""
     if memory_enabled:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
@@ -134,12 +178,21 @@ def run_hivemind(
     result["model_name"] = (model_name or settings.hivemind_model)
     if temperature is not None:
         result["temperature"] = temperature
+    plan = result.get("plan")
+    if plan is not None:
+        selected = []
+        seen: set[str] = set()
+        for task in plan.tasks:
+            if task.agent in seen:
+                continue
+            seen.add(task.agent)
+            selected.append(task.agent)
+        result["selected_agents"] = selected
 
     if memory_enabled:
         # persist only successful final responses
         if result.get("final_response"):
             store = JSONLMemoryStore(settings.hivemind_memory_path)
-            plan = result.get("plan")
             store.append(
                 {
                     "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -149,6 +202,7 @@ def run_hivemind(
                     "model": result.get("model_name"),
                     "request": request,
                     "plan": plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None,
+                    "selected_agents": result.get("selected_agents", []),
                     "research_output": result.get("research_output", ""),
                     "coding_output": result.get("coding_output", ""),
                     "analysis_output": result.get("analysis_output", ""),
