@@ -39,6 +39,11 @@ class ProfilesResponse(BaseModel):
     profiles: list[str]
 
 
+class ClearMemoryResponse(BaseModel):
+    deleted: int
+    session_id: str | None = None
+
+
 app = FastAPI(title="HiveMind", version="0.1.0")
 
 
@@ -98,3 +103,10 @@ def get_history(
 @app.get("/profiles", response_model=ProfilesResponse)
 def profiles() -> ProfilesResponse:
     return ProfilesResponse(profiles=list_profiles())
+
+
+@app.delete("/history", response_model=ClearMemoryResponse)
+def clear_history(session_id: str | None = Query(default=None)) -> ClearMemoryResponse:
+    store = JSONLMemoryStore(settings.hivemind_memory_path)
+    deleted = store.clear(session_id=session_id)
+    return ClearMemoryResponse(deleted=deleted, session_id=session_id)

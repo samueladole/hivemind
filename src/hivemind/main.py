@@ -84,6 +84,11 @@ def main(argv: list[str] | None = None) -> int:
         help="List stored memory session IDs and exit.",
     )
     parser.add_argument(
+        "--clear-memory",
+        action="store_true",
+        help="Delete stored memory records and exit. Use --session-id to clear only one session.",
+    )
+    parser.add_argument(
         "--limit",
         type=int,
         default=20,
@@ -97,6 +102,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="Host for --serve mode.")
     parser.add_argument("--port", type=int, default=8000, help="Port for --serve mode.")
     args = parser.parse_args(argv)
+
+    if args.clear_memory:
+        store = JSONLMemoryStore(settings.hivemind_memory_path)
+        deleted = store.clear(session_id=args.session_id)
+        scope = f"session '{args.session_id}'" if args.session_id else "all sessions"
+        print(json.dumps({"deleted": deleted, "scope": scope}, ensure_ascii=False))
+        return 0
 
     if args.list_profiles:
         print(json.dumps(list_profiles(), ensure_ascii=False, indent=2))
