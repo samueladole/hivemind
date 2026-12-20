@@ -14,6 +14,10 @@ from hivemind.memory import JSONLMemoryStore
 from hivemind.prompts.catalog import list_profiles
 
 
+def _emit_json(payload: dict) -> None:
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
 def _run_once(
     request: str,
     *,
@@ -25,6 +29,7 @@ def _run_once(
     model_name: str | None,
     temperature: float | None,
     dry_run: bool,
+    json_output: bool,
 ) -> int:
     try:
         if profile:
@@ -56,22 +61,40 @@ def _run_once(
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    if show_plan and (not profile) and result.get("plan") is not None:
-        plan = result["plan"]
-        payload = plan.model_dump_json(indent=2) if hasattr(plan, "model_dump_json") else str(plan)
-        print(payload, file=sys.stderr)
+    plan = result.get("plan")
+    plan_payload = plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None
+
+    if show_plan and (not profile) and plan_payload is not None:
+        print(json.dumps(plan_payload, ensure_ascii=False, indent=2), file=sys.stderr)
 
     if dry_run and not profile:
-        plan = result.get("plan")
         payload = {
             "request": result.get("request"),
             "session_id": result.get("session_id") or None,
+            "profile": None,
             "provider": result.get("provider"),
             "model": result.get("model_name"),
             "selected_agents": result.get("selected_agents", []),
-            "plan": plan.model_dump() if plan is not None and hasattr(plan, "model_dump") else None,
+            "plan": plan_payload,
+            "final_response": "",
+            "dry_run": True,
         }
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        _emit_json(payload)
+        return 0
+
+    if json_output:
+        payload = {
+            "request": request,
+            "session_id": session_id,
+            "profile": profile,
+            "provider": result.get("provider") or provider or settings.hivemind_provider,
+            "model": result.get("model_name") or model_name or settings.hivemind_model,
+            "selected_agents": result.get("selected_agents"),
+            "plan": plan_payload if (show_plan and not profile) else None,
+            "final_response": (result.get("final_response") or "").strip(),
+            "dry_run": False,
+        }
+        _emit_json(payload)
         return 0
 
     print((result.get("final_response") or "").strip())
@@ -119,6 +142,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Plan only (orchestrator routing) and print JSON; do not execute specialists.",
     )
     parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the run result as JSON (includes metadata).",
+    )
+    parser.add_argument(
         "--no-memory",
         action="store_true",
         help="Disable reading/writing local run memory for this invocation.",
@@ -126,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--show-plan",
         action="store_true",
-        help="Print the orchestrator plan JSON to stderr before the final answer.",
+        help="Print the orchestrator plan JSON to stderr before the final answer (or include in --json).",
     )
     parser.add_argument(
         "--session-id",
@@ -182,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
         sessions = store.list_sessions()
         if args.limit > 0:
-            sessions = sessions[-args.limit:]
+            sessions = sessions[-args.limit :]
         print(json.dumps(sessions, ensure_ascii=False, indent=2))
         return 0
 
@@ -225,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
                 model_name=args.model,
                 temperature=args.temperature,
                 dry_run=args.dry_run,
+                json_output=args.json,
             )
             if code != 0:
                 return code
@@ -251,4 +280,5 @@ def main(argv: list[str] | None = None) -> int:
         model_name=args.model,
         temperature=args.temperature,
         dry_run=args.dry_run,
+        json_output=args.json,
     )
