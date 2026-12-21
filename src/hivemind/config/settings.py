@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,6 +16,19 @@ class Settings(BaseSettings):
     hivemind_memory_enabled: bool = True
     hivemind_memory_path: str = ".hivemind/memory.jsonl"
     hivemind_memory_max_runs: int = 3
+
+    def safe_dict(self) -> dict[str, object]:
+        """Return config safe for display/logging (secrets redacted)."""
+        return {
+            "provider": self.hivemind_provider,
+            "model": self.hivemind_model,
+            "temperature": self.hivemind_temperature,
+            "memory_enabled": self.hivemind_memory_enabled,
+            "memory_path": self.hivemind_memory_path,
+            "memory_max_runs": self.hivemind_memory_max_runs,
+            "openai_api_key_configured": bool(self.openai_api_key),
+            "anthropic_api_key_configured": bool(self.anthropic_api_key),
+        }
 
 
 settings = Settings()

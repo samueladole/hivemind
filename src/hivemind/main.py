@@ -8,11 +8,12 @@ import sys
 
 from dotenv import load_dotenv
 
+from hivemind import __version__
 from hivemind.config import settings
 from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
 from hivemind.memory.jsonl import render_history_markdown
-from hivemind.prompts.catalog import list_profiles
+from hivemind.prompts.catalog import get_profile_prompt, list_profiles
 
 
 def _emit_json(payload: dict) -> None:
@@ -124,6 +125,21 @@ def main(argv: list[str] | None = None) -> int:
         help="List available single-agent prompt profiles and exit.",
     )
     parser.add_argument(
+        "--show-profile",
+        metavar="NAME",
+        help="Show the system prompt for a named profile and exit.",
+    )
+    parser.add_argument(
+        "--config",
+        action="store_true",
+        help="Show effective runtime configuration (secrets redacted) and exit.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    parser.add_argument(
         "--provider",
         choices=["openai", "anthropic"],
         help="LLM provider override for this run (default: configured HIVEMIND_PROVIDER).",
@@ -201,6 +217,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="Host for --serve mode.")
     parser.add_argument("--port", type=int, default=8000, help="Port for --serve mode.")
     args = parser.parse_args(argv)
+
+    if args.config:
+        _emit_json(settings.safe_dict())
+        return 0
+
+    if args.show_profile:
+        try:
+            prompt = get_profile_prompt(args.show_profile)
+        except KeyError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        print(prompt)
+        return 0
 
     if args.clear_memory:
         store = JSONLMemoryStore(settings.hivemind_memory_path)

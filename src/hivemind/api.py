@@ -6,11 +6,12 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
+from hivemind import __version__
 from hivemind.config import settings
 from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
 from hivemind.memory.jsonl import render_history_markdown
-from hivemind.prompts.catalog import list_profiles
+from hivemind.prompts.catalog import get_profile_prompt, list_profiles
 
 
 class RunRequest(BaseModel):
@@ -53,12 +54,17 @@ class ClearMemoryResponse(BaseModel):
     session_id: str | None = None
 
 
-app = FastAPI(title="HiveMind", version="0.1.0")
+app = FastAPI(title="HiveMind", version=__version__)
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/config")
+def config() -> dict[str, object]:
+    return settings.safe_dict()
 
 
 @app.post("/run", response_model=RunResponse)
@@ -130,6 +136,15 @@ def get_history(
 @app.get("/profiles", response_model=ProfilesResponse)
 def profiles() -> ProfilesResponse:
     return ProfilesResponse(profiles=list_profiles())
+
+
+@app.get("/profiles/{name}")
+def profile_detail(name: str) -> dict[str, str]:
+    try:
+        prompt = get_profile_prompt(name)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"name": name, "prompt": prompt}
 
 
 @app.delete("/history", response_model=ClearMemoryResponse)
