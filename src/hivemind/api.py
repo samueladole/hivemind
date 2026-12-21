@@ -3,11 +3,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from hivemind.config import settings
 from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
+from hivemind.memory.jsonl import render_history_markdown
 from hivemind.prompts.catalog import list_profiles
 
 
@@ -112,13 +114,16 @@ def list_sessions() -> SessionsResponse:
     return SessionsResponse(sessions=store.list_sessions())
 
 
-@app.get("/history", response_model=HistoryResponse)
+@app.get("/history")
 def get_history(
     session_id: str | None = Query(default=None),
     limit: int = Query(default=20, ge=0),
-) -> HistoryResponse:
+    format: str = Query(default="json", pattern="^(json|markdown)$"),
+):
     store = JSONLMemoryStore(settings.hivemind_memory_path)
     records = store.load(limit=limit, session_id=session_id)
+    if format == "markdown":
+        return PlainTextResponse(render_history_markdown(records, session_id=session_id), media_type="text/markdown")
     return HistoryResponse(session_id=session_id, records=records)
 
 

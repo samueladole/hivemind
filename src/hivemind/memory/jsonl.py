@@ -7,6 +7,59 @@ from typing import Any
 from .base import MemoryStore
 
 
+def _short(text: Any, limit: int = 400) -> str:
+    s = str(text or "").strip().replace("\r\n", "\n")
+    if len(s) <= limit:
+        return s
+    return s[: limit - 3].rstrip() + "..."
+
+
+def render_history_markdown(records: list[dict[str, Any]], *, session_id: str | None = None) -> str:
+    """Render memory records as a readable markdown transcript."""
+    title = "HiveMind Session History" if session_id else "HiveMind History"
+    lines: list[str] = [f"# {title}", ""]
+    if session_id:
+        lines.append(f"- Session: `{session_id}`")
+    lines.append(f"- Records: {len(records)}")
+    lines.append("")
+    if not records:
+        lines.append("_No history found._")
+        return "\n".join(lines)
+
+    for i, rec in enumerate(records, start=1):
+        ts = rec.get("timestamp", "")
+        mode = rec.get("mode", "orchestrated")
+        profile = rec.get("profile")
+        provider = rec.get("provider")
+        model = rec.get("model")
+        req = str(rec.get("request", "")).strip()
+        resp = str(rec.get("final_response", "")).strip()
+
+        heading = f"## {i}. {mode}"
+        if profile:
+            heading += f" (`{profile}`)"
+        lines.append(heading)
+        if ts:
+            lines.append(f"- Time: {ts}")
+        if provider or model:
+            lines.append(f"- Model: `{provider or 'unknown'}` / `{model or 'unknown'}`")
+        if rec.get("session_id"):
+            lines.append(f"- Session: `{rec.get('session_id')}`")
+        lines.append("")
+        lines.append("### Request")
+        lines.append(req or "_(empty)_")
+        lines.append("")
+        lines.append("### Response")
+        lines.append(resp or "_(empty)_")
+        selected = rec.get("selected_agents")
+        if isinstance(selected, list) and selected:
+            lines.append("")
+            lines.append(f"- Selected agents: {', '.join(str(x) for x in selected)}")
+        lines.append("")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
 class JSONLMemoryStore(MemoryStore):
     """Append-only JSONL memory store.
 

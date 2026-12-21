@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from hivemind.config import settings
 from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
+from hivemind.memory.jsonl import render_history_markdown
 from hivemind.prompts.catalog import list_profiles
 
 
@@ -168,7 +169,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--history",
         action="store_true",
-        help="Print stored run history as JSON and exit.",
+        help="Print stored run history and exit (JSON by default).",
+    )
+    parser.add_argument(
+        "--history-format",
+        choices=["json", "markdown"],
+        default="json",
+        help="Output format for --history (default: json).",
     )
     parser.add_argument(
         "--list-sessions",
@@ -217,7 +224,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.history:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
         records = store.load(limit=args.limit, session_id=args.session_id)
-        print(json.dumps(records, ensure_ascii=False, indent=2))
+        if args.history_format == "markdown":
+            print(render_history_markdown(records, session_id=args.session_id))
+        else:
+            print(json.dumps(records, ensure_ascii=False, indent=2))
         return 0
 
     if args.serve:
