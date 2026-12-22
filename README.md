@@ -1,43 +1,50 @@
-# 🐝 HiveMind
+# HiveMind
 
 **Collective Intelligence for Autonomous Agents**
 
 HiveMind is a modular multi-agent AI framework built with LangChain and LangGraph.
 
-Inspired by the collective intelligence of a beehive, HiveMind enables specialized AI agents to collaborate, reason, and execute complex tasks through a shared orchestration layer.
+Inspired by the collective intelligence of a beehive, HiveMind routes a user request through specialized agents that collaborate through a shared orchestration layer.
 
-Whether you're building research assistants, coding agents, workflow automations, or autonomous AI systems, HiveMind provides a scalable foundation for agent collaboration.
+## Current Status
 
-## Features
+This repository contains a working MVP with:
 
-- 🤖 Multi-agent architecture
-- 🧠 Agent orchestration and delegation
-- 🔧 Extensible tool ecosystem
-- 📚 RAG and knowledge retrieval support
-- 💾 Short-term and long-term memory
-- 🔄 LangGraph-powered workflows
-- 📊 Observability and evaluation ready
-- ⚡ Support for multiple LLM providers
+- A LangGraph workflow: `orchestrate -> execute specialists -> review`
+- Specialist agents for research, coding, and analysis
+- A reviewer agent that synthesizes the final response
+- Single-profile agent runs (bypass orchestrator)
+- Local JSONL run memory with session scoping
+- CLI and FastAPI interfaces
+- Basic builtin tools (`calculator`, `utc_now`) for specialist agents
 
 ## Architecture
 
 ```text
                     User Request
-                          │
-                          ▼
+                          |
+                          v
                   Orchestrator Agent
-                          │
-        ┌─────────────────┼─────────────────┐
-        ▼                 ▼                 ▼
-  Research Agent    Coding Agent    Analysis Agent
-        │                 │                 │
-        └─────────────────┼─────────────────┘
-                          ▼
+                          |
+        -------------------------------------------
+        |                 |                       |
+        v                 v                       v
+  Research Agent    Coding Agent          Analysis Agent
+        |                 |                       |
+        -------------------------------------------
+                          |
+                          v
                    Reviewer Agent
-                          │
-                          ▼
+                          |
+                          v
                     Final Response
 ```
+
+## Requirements
+
+- Python `>=3.14` (see `pyproject.toml`)
+- [uv](https://github.com/astral-sh/uv)
+- An API key for your selected provider (OpenAI or Anthropic)
 
 ## Installation
 
@@ -49,54 +56,206 @@ uv sync
 
 ## Configuration
 
-Create a `.env` file:
+Create a `.env` file (or set environment variables):
 
 ```env
+# Provider credentials (set the one you use)
 OPENAI_API_KEY=your_key
 ANTHROPIC_API_KEY=your_key
+
+# HiveMind runtime settings
+HIVEMIND_PROVIDER=openai          # openai | anthropic
+HIVEMIND_MODEL=gpt-4o-mini
+HIVEMIND_TEMPERATURE=0.2
+
+# Local memory (JSONL)
+HIVEMIND_MEMORY_ENABLED=true
+HIVEMIND_MEMORY_PATH=.hivemind/memory.jsonl
+HIVEMIND_MEMORY_MAX_RUNS=3
 ```
 
-## Run
+Inspect the effective (redacted) config:
 
 ```bash
-uv run python main.py
+uv run hivemind --config
 ```
 
-## Example Use Cases
+## CLI Usage
 
-- AI research assistant
-- Software engineering agents
-- Document analysis
-- Autonomous task execution
-- Workflow automation
-- Knowledge management systems
-- Multi-step reasoning pipelines
+Run a single orchestrated request:
+
+```bash
+uv run hivemind "Research LangGraph and summarize when to use it"
+```
+
+Read the request from stdin:
+
+```bash
+echo "Summarize this repo" | uv run hivemind
+```
+
+### Useful CLI options
+
+```bash
+# Show orchestrator routing plan (stderr) before the final answer
+uv run hivemind --show-plan "Compare Redis and PostgreSQL for caching"
+
+# Plan only (no specialist execution), JSON output
+uv run hivemind --dry-run "Build a Python CLI for CSV deduplication"
+
+# JSON result payload (includes metadata)
+uv run hivemind --json "Explain vector databases in simple terms"
+
+# Override provider/model/temperature for a single run
+uv run hivemind --provider openai --model gpt-4o-mini --temperature 0 "Write a Python hello world"
+
+# Disable memory for this run
+uv run hivemind --no-memory "Draft a short project README outline"
+```
+
+### Single-profile mode (no orchestrator)
+
+List available prompt profiles:
+
+```bash
+uv run hivemind --list-profiles
+```
+
+Show a profile prompt:
+
+```bash
+uv run hivemind --show-profile developer
+```
+
+Run a specific profile directly:
+
+```bash
+uv run hivemind --profile developer "Write a Python script that dedupes a CSV by email"
+```
+
+### Interactive chat (session memory)
+
+```bash
+uv run hivemind --chat --session-id my-session
+```
+
+In chat mode, type `exit` or `quit` to stop.
+
+### History and session management
+
+```bash
+# List stored session IDs
+uv run hivemind --list-sessions
+
+# Show history (JSON)
+uv run hivemind --history --session-id my-session --limit 20
+
+# Show history (Markdown)
+uv run hivemind --history --session-id my-session --history-format markdown
+
+# Clear one session's memory
+uv run hivemind --clear-memory --session-id my-session
+
+# Clear all memory
+uv run hivemind --clear-memory
+```
+
+### Run the API server
+
+```bash
+uv run hivemind --serve --host 127.0.0.1 --port 8000
+```
+
+You can also run:
+
+```bash
+uv run python main.py --help
+python -m hivemind --help
+```
+
+## API
+
+Start the server (`uv run hivemind --serve`) and use these endpoints:
+
+- `GET /health` - health check
+- `GET /config` - effective runtime config (secrets redacted)
+- `POST /run` - run orchestrated or single-profile request
+- `GET /profiles` - list available profile names
+- `GET /profiles/{name}` - fetch a profile prompt
+- `GET /sessions` - list stored session IDs
+- `GET /history?session_id=&limit=&format=json|markdown` - fetch run history
+- `DELETE /history?session_id=` - clear all or one session's memory
+
+### Example: orchestrated run
+
+```bash
+curl -X POST http://127.0.0.1:8000/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "request": "Create a plan for a CLI todo app",
+    "session_id": "demo",
+    "use_memory": true,
+    "include_plan": true
+  }'
+```
+
+### Example: dry-run planning (no specialist execution)
+
+```bash
+curl -X POST http://127.0.0.1:8000/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "request": "Design a FastAPI service for notes",
+    "dry_run": true,
+    "include_plan": true
+  }'
+```
+
+### Example: single-profile run
+
+```bash
+curl -X POST http://127.0.0.1:8000/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "request": "Review this function for bugs: def add(a,b): return a-b",
+    "profile": "code_reviewer"
+  }'
+```
+
+## Memory
+
+HiveMind stores run records locally in a JSONL file (default: `.hivemind/memory.jsonl`).
+
+- Memory can be disabled per run (`--no-memory` / `"use_memory": false`)
+- Session IDs scope both memory reads and writes
+- History can be inspected as JSON or Markdown
+- Records include request/response metadata (provider, model, selected agents, mode/profile)
+
+## Project Layout
+
+```text
+src/hivemind/
+  agents/      # Orchestrator + specialist/reviewer agents
+  config/      # Pydantic settings (.env / env vars)
+  graph/       # LangGraph workflow and profile runner
+  memory/      # JSONL memory store
+  prompts/     # Prompt catalog and profile access
+  schema/      # Shared state/models
+  services/    # LLM provider selection
+  tools/       # Builtin tools exposed to agents
+  api.py       # FastAPI app
+  main.py      # CLI entrypoint
+```
 
 ## Roadmap
 
-- [ ] Agent marketplace
-- [ ] Dynamic agent creation
-- [ ] Human-in-the-loop workflows
-- [ ] Multi-modal support
-- [ ] Distributed agent execution
-- [ ] Agent memory persistence
-- [ ] Built-in evaluation framework
-
-## Tech Stack
-
-- LangChain
-- LangGraph
-- Pydantic
-- FastAPI
-- OpenAI
-- Anthropic
-- Ollama
-- ChromaDB / Qdrant
+- [ ] Additional built-in tools (web/search/filesystem integrations)
+- [ ] Richer agent routing strategies and parallel execution controls
+- [ ] Persistent/vector memory backends (RAG)
+- [ ] Human-in-the-loop workflow steps
+- [ ] Streaming responses (CLI/API)
+- [ ] Evaluation and observability tooling
 
 ## License
 
 MIT
-
----
-
-*Individual agents think. HiveMind collaborates.*
