@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--list-sessions",
         action="store_true",
-        help="List stored memory session IDs and exit.",
+        help="List stored memory sessions (with counts/timestamps) and exit.",
     )
     parser.add_argument(
         "--clear-memory",
@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.list_sessions:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
-        sessions = store.list_sessions()
+        sessions = store.list_session_summaries()
         if args.limit > 0:
             sessions = sessions[-args.limit :]
         print(json.dumps(sessions, ensure_ascii=False, indent=2))
@@ -321,3 +321,5 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         json_output=args.json,
     )
+
+

@@ -118,6 +118,34 @@ class JSONLMemoryStore(MemoryStore):
                 sessions.append(sid)
         return sessions
 
+    def list_session_summaries(self) -> list[dict[str, Any]]:
+        """Return per-session metadata (in first-seen order)."""
+        summaries: list[dict[str, Any]] = []
+        index: dict[str, int] = {}
+        for obj in self._iter_records():
+            sid = obj.get("session_id")
+            if not isinstance(sid, str) or not sid:
+                continue
+            ts = obj.get("timestamp")
+            if sid not in index:
+                index[sid] = len(summaries)
+                summaries.append(
+                    {
+                        "session_id": sid,
+                        "record_count": 1,
+                        "first_timestamp": ts,
+                        "last_timestamp": ts,
+                    }
+                )
+                continue
+            entry = summaries[index[sid]]
+            entry["record_count"] += 1
+            if entry.get("first_timestamp") is None and ts is not None:
+                entry["first_timestamp"] = ts
+            if ts is not None:
+                entry["last_timestamp"] = ts
+        return summaries
+
     def clear(self, session_id: str | None = None) -> int:
         """Delete records. If session_id is given, delete only that session.
 

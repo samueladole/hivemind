@@ -36,8 +36,15 @@ class RunResponse(BaseModel):
     plan: dict | None = None
 
 
+class SessionSummary(BaseModel):
+    session_id: str
+    record_count: int
+    first_timestamp: str | None = None
+    last_timestamp: str | None = None
+
+
 class SessionsResponse(BaseModel):
-    sessions: list[str]
+    sessions: list[SessionSummary]
 
 
 class HistoryResponse(BaseModel):
@@ -117,7 +124,7 @@ def run(req: RunRequest) -> RunResponse:
 @app.get("/sessions", response_model=SessionsResponse)
 def list_sessions() -> SessionsResponse:
     store = JSONLMemoryStore(settings.hivemind_memory_path)
-    return SessionsResponse(sessions=store.list_sessions())
+    return SessionsResponse(sessions=store.list_session_summaries())
 
 
 @app.get("/history")

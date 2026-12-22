@@ -144,7 +144,7 @@ In chat mode, type `exit` or `quit` to stop.
 ### History and session management
 
 ```bash
-# List stored session IDs
+# List stored sessions (with counts/timestamps)
 uv run hivemind --list-sessions
 
 # Show history (JSON)
@@ -182,7 +182,7 @@ Start the server (`uv run hivemind --serve`) and use these endpoints:
 - `POST /run` - run orchestrated or single-profile request
 - `GET /profiles` - list available profile names
 - `GET /profiles/{name}` - fetch a profile prompt
-- `GET /sessions` - list stored session IDs
+- `GET /sessions` - list stored sessions with record counts/timestamps
 - `GET /history?session_id=&limit=&format=json|markdown` - fetch run history
 - `DELETE /history?session_id=` - clear all or one session's memory
 
@@ -259,3 +259,4 @@ src/hivemind/
 ## License
 
 MIT
+
