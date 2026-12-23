@@ -3,6 +3,7 @@ name = "hivemind"
 version = "0.1.0"
 description = "Collective intelligence for autonomous agents."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
     "anthropic>=1.5.0",
