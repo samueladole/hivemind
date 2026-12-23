@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
@@ -29,7 +30,14 @@ def _build_context(state: HiveMindState) -> str:
     return "\n\n".join(parts)
 
 
-def build_hivemind_graph(model=None, *, provider: str | None = None, model_name: str | None = None, temperature: float | None = None):
+def build_hivemind_graph(
+    model=None,
+    *,
+    provider: str | None = None,
+    model_name: str | None = None,
+    temperature: float | None = None,
+    parallel: bool | None = None,
+):
     """Build the HiveMind orchestration graph.
 
     Flow:
@@ -45,6 +53,7 @@ def build_hivemind_graph(model=None, *, provider: str | None = None, model_name:
     }
     reviewer = ReviewerAgent(model)
     timings: dict[str, float] = {}
+    parallel_exec = settings.hivemind_parallel_specialists if parallel is None else parallel
 
     def orchestrate(state: HiveMindState) -> HiveMindState:
         with timed(timings, "orchestrator"):
@@ -56,19 +65,34 @@ def build_hivemind_graph(model=None, *, provider: str | None = None, model_name:
         updates: HiveMindState = {}
         context = _build_context(state)
         # preserve orchestrator order but run each role once
+        selected_tasks: list[tuple[str, Any, str]] = []
         seen: set[str] = set()
         for task in plan.tasks:
             if task.agent in seen or task.agent not in specialists:
                 continue
             seen.add(task.agent)
-            agent = specialists[task.agent]
-            with timed(timings, task.agent):
-                output = agent.run(task.instruction, context=context)
-            if task.agent == "research":
+            selected_tasks.append((task.agent, specialists[task.agent], task.instruction))
+
+        def _execute_one(item: tuple[str, Any, str]) -> tuple[str, str, dict[str, float]]:
+            role, agent, instruction = item
+            local_timings: dict[str, float] = {}
+            with timed(local_timings, role):
+                output = agent.run(instruction, context=context)
+            return role, output, local_timings
+
+        if parallel_exec and len(selected_tasks) > 1:
+            with ThreadPoolExecutor(max_workers=len(selected_tasks)) as pool:
+                executed = list(pool.map(_execute_one, selected_tasks))
+        else:
+            executed = [_execute_one(item) for item in selected_tasks]
+
+        for role, output, local_timings in executed:
+            timings.update(local_timings)
+            if role == "research":
                 updates["research_output"] = output
-            elif task.agent == "coding":
+            elif role == "coding":
                 updates["coding_output"] = output
-            elif task.agent == "analysis":
+            elif role == "analysis":
                 updates["analysis_output"] = output
         updates["agent_timings_ms"] = dict(timings)
         return updates
@@ -149,6 +173,7 @@ def run_hivemind(
     use_memory: bool | None = None,
     session_id: str | None = None,
     dry_run: bool = False,
+    parallel: bool | None = None,
     return_state: bool = False,
 ) -> str | HiveMindState:
     """Run the HiveMind graph for a single user request.
@@ -180,7 +205,13 @@ def run_hivemind(
             session_id=session_id,
         )
 
-    app = build_hivemind_graph(model=model, provider=provider, model_name=model_name, temperature=temperature)
+    app = build_hivemind_graph(
+        model=model,
+        provider=provider,
+        model_name=model_name,
+        temperature=temperature,
+        parallel=parallel,
+    )
     result = app.invoke(
         {
             "request": request,
@@ -195,6 +226,7 @@ def run_hivemind(
     result["duration_ms"] = elapsed_ms(start)
     result["provider"] = (provider or settings.hivemind_provider)
     result["model_name"] = (model_name or settings.hivemind_model)
+    result["parallel"] = settings.hivemind_parallel_specialists if parallel is None else parallel
     if temperature is not None:
         result["temperature"] = temperature
     plan = result.get("plan")
@@ -218,6 +250,7 @@ def run_hivemind(
                     "run_id": run_id,
                     "duration_ms": result.get("duration_ms"),
                     "agent_timings_ms": result.get("agent_timings_ms", {}),
+                    "parallel": result.get("parallel", False),
                     "session_id": session_id,
                     "mode": "orchestrated",
                     "provider": result.get("provider"),

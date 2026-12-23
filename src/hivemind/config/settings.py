@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     hivemind_memory_enabled: bool = True
     hivemind_memory_path: str = ".hivemind/memory.jsonl"
     hivemind_memory_max_runs: int = 3
+    hivemind_parallel_specialists: bool = False
 
     def safe_dict(self) -> dict[str, object]:
         """Return config safe for display/logging (secrets redacted)."""
@@ -26,6 +27,7 @@ class Settings(BaseSettings):
             "memory_enabled": self.hivemind_memory_enabled,
             "memory_path": self.hivemind_memory_path,
             "memory_max_runs": self.hivemind_memory_max_runs,
+            "parallel_specialists": self.hivemind_parallel_specialists,
             "openai_api_key_configured": bool(self.openai_api_key),
             "anthropic_api_key_configured": bool(self.anthropic_api_key),
         }

@@ -25,6 +25,7 @@ class RunRequest(BaseModel):
     model: str | None = None
     temperature: float | None = None
     dry_run: bool = False
+    parallel: bool | None = None
 
 
 class RunResponse(BaseModel):
@@ -32,6 +33,7 @@ class RunResponse(BaseModel):
     run_id: str | None = None
     duration_ms: float | None = None
     agent_timings_ms: dict[str, float] | None = None
+    parallel: bool | None = None
     session_id: str | None = None
     profile: str | None = None
     provider: str | None = None
@@ -102,6 +104,7 @@ def run(req: RunRequest) -> RunResponse:
             run_id=result.get("run_id"),
             duration_ms=result.get("duration_ms"),
             agent_timings_ms=result.get("agent_timings_ms"),
+            parallel=result.get("parallel", settings.hivemind_parallel_specialists),
             session_id=req.session_id,
             profile=req.profile,
             provider=result.get("provider"),
@@ -118,6 +121,7 @@ def run(req: RunRequest) -> RunResponse:
         use_memory=req.use_memory,
         session_id=req.session_id,
         dry_run=req.dry_run,
+        parallel=req.parallel,
         return_state=True,
     )
     plan = result.get("plan")
@@ -126,6 +130,7 @@ def run(req: RunRequest) -> RunResponse:
         run_id=result.get("run_id"),
         duration_ms=result.get("duration_ms"),
         agent_timings_ms=result.get("agent_timings_ms"),
+        parallel=result.get("parallel", settings.hivemind_parallel_specialists),
         session_id=req.session_id,
         profile=None,
         provider=result.get("provider"),

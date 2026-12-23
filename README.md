@@ -72,6 +72,9 @@ HIVEMIND_TEMPERATURE=0.2
 HIVEMIND_MEMORY_ENABLED=true
 HIVEMIND_MEMORY_PATH=.hivemind/memory.jsonl
 HIVEMIND_MEMORY_MAX_RUNS=3
+
+# Run selected specialist agents concurrently (default: false)
+HIVEMIND_PARALLEL_SPECIALISTS=false
 ```
 
 Inspect the effective (redacted) config:
@@ -111,6 +114,9 @@ uv run hivemind --provider openai --model gpt-4o-mini --temperature 0 "Write a P
 
 # Disable memory for this run
 uv run hivemind --no-memory "Draft a short project README outline"
+
+# Run selected specialists concurrently (or --sequential to override config)
+uv run hivemind --parallel "Research and draft a small Python CLI"
 
 # Write command output to a file instead of stdout (works with --json, --history, --config, etc.)
 uv run hivemind --json --output out/result.json "Summarize LangGraph state graphs"
@@ -186,7 +192,7 @@ Start the server (`uv run hivemind --serve`) and use these endpoints:
 
 - `GET /health` - health check
 - `GET /config` - effective runtime config (secrets redacted)
-- `POST /run` - run orchestrated or single-profile request
+- `POST /run` - run orchestrated or single-profile request (supports `parallel`, `dry_run`, `include_plan`, overrides)
 - `GET /profiles` - list available profile names
 - `GET /profiles/{name}` - fetch a profile prompt
 - `GET /tools` - list available builtin tools
@@ -279,7 +285,7 @@ src/hivemind/
 ## Roadmap
 
 - [ ] Additional built-in tools (web/search/filesystem integrations)
-- [ ] Richer agent routing strategies and parallel execution controls
+- [ ] Richer agent routing strategies (parallel specialist execution is available)
 - [ ] Persistent/vector memory backends (RAG)
 - [ ] Human-in-the-loop workflow steps
 - [ ] Streaming responses (CLI/API)

@@ -46,6 +46,7 @@ def _run_once(
     dry_run: bool,
     json_output: bool,
     output: str | Path | None = None,
+    parallel: bool | None = None,
 ) -> int:
     try:
         if profile:
@@ -71,6 +72,7 @@ def _run_once(
                 use_memory=use_memory,
                 session_id=session_id,
                 dry_run=dry_run,
+                parallel=parallel,
                 return_state=True,
             )
     except Exception as exc:  # pragma: no cover - CLI boundary
@@ -90,6 +92,7 @@ def _run_once(
             "run_id": result.get("run_id"),
             "duration_ms": result.get("duration_ms"),
             "agent_timings_ms": result.get("agent_timings_ms", {}),
+            "parallel": result.get("parallel", settings.hivemind_parallel_specialists),
             "session_id": result.get("session_id") or None,
             "profile": None,
             "provider": result.get("provider"),
@@ -109,6 +112,7 @@ def _run_once(
             "run_id": result.get("run_id"),
             "duration_ms": result.get("duration_ms"),
             "agent_timings_ms": result.get("agent_timings_ms", {}),
+            "parallel": result.get("parallel", settings.hivemind_parallel_specialists),
             "session_id": session_id,
             "profile": profile,
             "provider": result.get("provider") or provider or settings.hivemind_provider,
@@ -199,6 +203,19 @@ def main(argv: list[str] | None = None) -> int:
         "--no-memory",
         action="store_true",
         help="Disable reading/writing local run memory for this invocation.",
+    )
+    parallel_group = parser.add_mutually_exclusive_group()
+    parallel_group.add_argument(
+        "--parallel",
+        action="store_true",
+        default=None,
+        help="Run selected specialist agents concurrently (default: HIVEMIND_PARALLEL_SPECIALISTS).",
+    )
+    parallel_group.add_argument(
+        "--sequential",
+        action="store_false",
+        dest="parallel",
+        help="Run selected specialist agents sequentially, overriding config.",
     )
     parser.add_argument(
         "--show-plan",
@@ -343,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
                 dry_run=args.dry_run,
                 json_output=args.json,
                 output=args.output,
+                parallel=args.parallel,
             )
             if code != 0:
                 return code
@@ -371,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         json_output=args.json,
         output=args.output,
+        parallel=args.parallel,
     )
 
 
