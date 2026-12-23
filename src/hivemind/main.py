@@ -15,6 +15,7 @@ from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
 from hivemind.memory.jsonl import render_history
 from hivemind.prompts.catalog import get_profile_prompt, list_profiles
+from hivemind.tools import describe_builtin_tool, list_builtin_tools
 
 
 def _emit(text: str, output: str | Path | None = None) -> None:
@@ -151,6 +152,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Show the system prompt for a named profile and exit.",
     )
     parser.add_argument(
+        "--list-tools",
+        action="store_true",
+        help="List available builtin agent tools and exit.",
+    )
+    parser.add_argument(
+        "--show-tool",
+        metavar="NAME",
+        help="Show description and argument schema for a builtin tool and exit.",
+    )
+    parser.add_argument(
         "--config",
         action="store_true",
         help="Show effective runtime configuration (secrets redacted) and exit.",
@@ -246,6 +257,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.config:
         _emit_json(settings.safe_dict(), output=args.output)
+        return 0
+
+    if args.list_tools:
+        _emit_json(list_builtin_tools(), output=args.output)
+        return 0
+
+    if args.show_tool:
+        details = describe_builtin_tool(args.show_tool)
+        if details is None:
+            print(f"Error: Unknown builtin tool '{args.show_tool}'.", file=sys.stderr)
+            return 2
+        _emit_json(details, output=args.output)
         return 0
 
     if args.show_profile:

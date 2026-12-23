@@ -12,6 +12,7 @@ from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
 from hivemind.memory.jsonl import render_history
 from hivemind.prompts.catalog import get_profile_prompt, list_profiles
+from hivemind.tools import describe_builtin_tool, list_builtin_tools
 
 
 class RunRequest(BaseModel):
@@ -57,6 +58,10 @@ class HistoryResponse(BaseModel):
 
 class ProfilesResponse(BaseModel):
     profiles: list[str]
+
+
+class ToolsResponse(BaseModel):
+    tools: list[str]
 
 
 class ClearMemoryResponse(BaseModel):
@@ -181,6 +186,19 @@ def profile_detail(name: str) -> dict[str, str]:
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"name": name, "prompt": prompt}
+
+
+@app.get("/tools", response_model=ToolsResponse)
+def tools() -> ToolsResponse:
+    return ToolsResponse(tools=list_builtin_tools())
+
+
+@app.get("/tools/{name}")
+def tool_detail(name: str) -> dict[str, Any]:
+    details = describe_builtin_tool(name)
+    if details is None:
+        raise HTTPException(status_code=404, detail=f"Unknown builtin tool '{name}'.")
+    return details
 
 
 @app.delete("/history", response_model=ClearMemoryResponse)

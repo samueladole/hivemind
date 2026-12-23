@@ -16,7 +16,7 @@ This repository contains a working MVP with:
 - Single-profile agent runs (bypass orchestrator)
 - Local JSONL run memory with session scoping
 - CLI and FastAPI interfaces
-- Basic builtin tools (`calculator`, `utc_now`) for specialist agents
+- Safe builtin tools (`calculator`, `utc_now`, `text_stats`, `json_get`) for specialist/profile agents
 
 ## Architecture
 
@@ -189,6 +189,8 @@ Start the server (`uv run hivemind --serve`) and use these endpoints:
 - `POST /run` - run orchestrated or single-profile request
 - `GET /profiles` - list available profile names
 - `GET /profiles/{name}` - fetch a profile prompt
+- `GET /tools` - list available builtin tools
+- `GET /tools/{name}` - fetch a tool description and argument schema
 - `GET /sessions` - list stored sessions with record counts/timestamps
 - `GET /history?session_id=&limit=&format=json|markdown` - fetch run history
 - `GET /history/export?session_id=&limit=&format=markdown|json` - download history as a file attachment (`limit=0` means all records)
@@ -228,6 +230,23 @@ curl -X POST http://127.0.0.1:8000/run \
     "request": "Review this function for bugs: def add(a,b): return a-b",
     "profile": "code_reviewer"
   }'
+```
+
+## Builtin Tools
+
+Specialist and profile agents are wired with a small, deterministic tool set:
+
+- `calculator` - safe arithmetic expression evaluation
+- `utc_now` - current UTC timestamp (ISO-8601)
+- `text_stats` - character/word/line/sentence counts as JSON
+- `json_get` - extract a value from JSON text using a dotted path
+
+Inspect tools via CLI or API:
+
+```bash
+uv run hivemind --list-tools
+uv run hivemind --show-tool json_get
+# API: GET /tools, GET /tools/{name}
 ```
 
 ## Memory
