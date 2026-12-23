@@ -28,6 +28,9 @@ class RunRequest(BaseModel):
 
 class RunResponse(BaseModel):
     final_response: str
+    run_id: str | None = None
+    duration_ms: float | None = None
+    agent_timings_ms: dict[str, float] | None = None
     session_id: str | None = None
     profile: str | None = None
     provider: str | None = None
@@ -91,6 +94,9 @@ def run(req: RunRequest) -> RunResponse:
         )
         return RunResponse(
             final_response=(result.get("final_response") or "").strip(),
+            run_id=result.get("run_id"),
+            duration_ms=result.get("duration_ms"),
+            agent_timings_ms=result.get("agent_timings_ms"),
             session_id=req.session_id,
             profile=req.profile,
             provider=result.get("provider"),
@@ -112,6 +118,9 @@ def run(req: RunRequest) -> RunResponse:
     plan = result.get("plan")
     return RunResponse(
         final_response=(result.get("final_response") or "").strip(),
+        run_id=result.get("run_id"),
+        duration_ms=result.get("duration_ms"),
+        agent_timings_ms=result.get("agent_timings_ms"),
         session_id=req.session_id,
         profile=None,
         provider=result.get("provider"),

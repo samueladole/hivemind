@@ -41,6 +41,11 @@ def render_history_markdown(records: list[dict[str, Any]], *, session_id: str | 
         lines.append(heading)
         if ts:
             lines.append(f"- Time: {ts}")
+        if rec.get("run_id"):
+            lines.append(f"- Run: `{rec.get('run_id')}`")
+        duration = rec.get("duration_ms")
+        if isinstance(duration, (int, float)):
+            lines.append(f"- Duration: {duration} ms")
         if provider or model:
             lines.append(f"- Model: `{provider or 'unknown'}` / `{model or 'unknown'}`")
         if rec.get("session_id"):

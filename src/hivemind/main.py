@@ -85,6 +85,10 @@ def _run_once(
     if dry_run and not profile:
         payload = {
             "request": result.get("request"),
+            "timestamp": result.get("timestamp"),
+            "run_id": result.get("run_id"),
+            "duration_ms": result.get("duration_ms"),
+            "agent_timings_ms": result.get("agent_timings_ms", {}),
             "session_id": result.get("session_id") or None,
             "profile": None,
             "provider": result.get("provider"),
@@ -100,6 +104,10 @@ def _run_once(
     if json_output:
         payload = {
             "request": request,
+            "timestamp": result.get("timestamp"),
+            "run_id": result.get("run_id"),
+            "duration_ms": result.get("duration_ms"),
+            "agent_timings_ms": result.get("agent_timings_ms", {}),
             "session_id": session_id,
             "profile": profile,
             "provider": result.get("provider") or provider or settings.hivemind_provider,

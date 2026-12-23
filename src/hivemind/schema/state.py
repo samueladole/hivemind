@@ -31,6 +31,9 @@ class HiveMindState(TypedDict, total=False):
 
     request: str
     session_id: str
+    run_id: str
+    duration_ms: float
+    agent_timings_ms: dict[str, float]
     memory_context: str
     messages: list[BaseMessage]
     plan: OrchestratorPlan

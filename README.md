@@ -238,6 +238,7 @@ HiveMind stores run records locally in a JSONL file (default: `.hivemind/memory.
 - Session IDs scope both memory reads and writes
 - History can be inspected as JSON or Markdown
 - Records include request/response metadata (provider, model, selected agents, mode/profile)
+- Records include lightweight run traces: `run_id`, `duration_ms`, and per-agent `agent_timings_ms` (also returned by `--json`, `--dry-run`, and `POST /run`)
 
 ## Project Layout
 
@@ -247,6 +248,7 @@ src/hivemind/
   config/      # Pydantic settings (.env / env vars)
   graph/       # LangGraph workflow and profile runner
   memory/      # JSONL memory store
+  observability.py  # Run IDs and timing helpers
   prompts/     # Prompt catalog and profile access
   schema/      # Shared state/models
   services/    # LLM provider selection
@@ -262,7 +264,7 @@ src/hivemind/
 - [ ] Persistent/vector memory backends (RAG)
 - [ ] Human-in-the-loop workflow steps
 - [ ] Streaming responses (CLI/API)
-- [ ] Evaluation and observability tooling
+- [ ] Evaluation tooling and exported traces/metrics
 
 ## License
 

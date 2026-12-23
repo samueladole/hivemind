@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from time import perf_counter
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
@@ -14,6 +15,7 @@ from hivemind.agents import (
 )
 from hivemind.config import settings
 from hivemind.memory import JSONLMemoryStore
+from hivemind.observability import elapsed_ms, new_run_id, timed
 from hivemind.schema import HiveMindState
 from hivemind.services import get_chat_model
 from hivemind.tools import get_builtin_tools
@@ -42,10 +44,12 @@ def build_hivemind_graph(model=None, *, provider: str | None = None, model_name:
         "analysis": AnalysisAgent(model, tools=tools),
     }
     reviewer = ReviewerAgent(model)
+    timings: dict[str, float] = {}
 
     def orchestrate(state: HiveMindState) -> HiveMindState:
-        plan = orchestrator.plan(state["request"])
-        return {"plan": plan}
+        with timed(timings, "orchestrator"):
+            plan = orchestrator.plan(state["request"])
+        return {"plan": plan, "agent_timings_ms": dict(timings)}
 
     def execute_specialists(state: HiveMindState) -> HiveMindState:
         plan = state["plan"]
@@ -58,13 +62,15 @@ def build_hivemind_graph(model=None, *, provider: str | None = None, model_name:
                 continue
             seen.add(task.agent)
             agent = specialists[task.agent]
-            output = agent.run(task.instruction, context=context)
+            with timed(timings, task.agent):
+                output = agent.run(task.instruction, context=context)
             if task.agent == "research":
                 updates["research_output"] = output
             elif task.agent == "coding":
                 updates["coding_output"] = output
             elif task.agent == "analysis":
                 updates["analysis_output"] = output
+        updates["agent_timings_ms"] = dict(timings)
         return updates
 
     def run_review(state: HiveMindState) -> HiveMindState:
@@ -75,13 +81,14 @@ def build_hivemind_graph(model=None, *, provider: str | None = None, model_name:
             "analysis": state.get("analysis_output", ""),
         }
         context = _build_context(state)
-        final = reviewer.review(
-            request=state["request"],
-            outputs=outputs,
-            final_instruction=plan.final_instruction,
-            context=context,
-        )
-        return {"review_output": final, "final_response": final}
+        with timed(timings, "reviewer"):
+            final = reviewer.review(
+                request=state["request"],
+                outputs=outputs,
+                final_instruction=plan.final_instruction,
+                context=context,
+            )
+        return {"review_output": final, "final_response": final, "agent_timings_ms": dict(timings)}
 
     graph = StateGraph(HiveMindState)
     graph.add_node("orchestrate", orchestrate)
@@ -106,7 +113,10 @@ def _plan_only(
 ) -> HiveMindState:
     model = model or get_chat_model(provider=provider, model=model_name, temperature=temperature)
     orchestrator = OrchestratorAgent(model)
-    plan = orchestrator.plan(request)
+    start = perf_counter()
+    timings: dict[str, float] = {}
+    with timed(timings, "orchestrator"):
+        plan = orchestrator.plan(request)
     selected_agents = []
     seen: set[str] = set()
     for task in plan.tasks:
@@ -116,6 +126,10 @@ def _plan_only(
         selected_agents.append(task.agent)
     return {
         "request": request,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": new_run_id(),
+        "duration_ms": elapsed_ms(start),
+        "agent_timings_ms": timings,
         "plan": plan,
         "selected_agents": selected_agents,
         "provider": (provider or settings.hivemind_provider),
@@ -142,6 +156,8 @@ def run_hivemind(
     When `return_state` is True, returns the full final graph state.
     """
     memory_enabled = settings.hivemind_memory_enabled if use_memory is None else use_memory
+    run_id = new_run_id()
+    start = perf_counter()
 
     if dry_run:
         result = _plan_only(
@@ -174,6 +190,9 @@ def run_hivemind(
     )
 
     # attach run metadata for callers/CLI JSON output
+    result["timestamp"] = datetime.now(timezone.utc).isoformat()
+    result["run_id"] = run_id
+    result["duration_ms"] = elapsed_ms(start)
     result["provider"] = (provider or settings.hivemind_provider)
     result["model_name"] = (model_name or settings.hivemind_model)
     if temperature is not None:
@@ -196,6 +215,9 @@ def run_hivemind(
             store.append(
                 {
                     "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "run_id": run_id,
+                    "duration_ms": result.get("duration_ms"),
+                    "agent_timings_ms": result.get("agent_timings_ms", {}),
                     "session_id": session_id,
                     "mode": "orchestrated",
                     "provider": result.get("provider"),
