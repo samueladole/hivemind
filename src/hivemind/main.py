@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -12,12 +13,23 @@ from hivemind import __version__
 from hivemind.config import settings
 from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
-from hivemind.memory.jsonl import render_history_markdown
+from hivemind.memory.jsonl import render_history
 from hivemind.prompts.catalog import get_profile_prompt, list_profiles
 
 
-def _emit_json(payload: dict) -> None:
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+def _emit(text: str, output: str | Path | None = None) -> None:
+    """Print text to stdout, or write it to a file when --output is given."""
+    if output is None:
+        print(text.rstrip("\n"))
+        return
+    path = Path(output)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    print(f"Wrote {path}", file=sys.stderr)
+
+
+def _emit_json(payload: object, output: str | Path | None = None) -> None:
+    _emit(json.dumps(payload, ensure_ascii=False, indent=2), output=output)
 
 
 def _run_once(
@@ -32,6 +44,7 @@ def _run_once(
     temperature: float | None,
     dry_run: bool,
     json_output: bool,
+    output: str | Path | None = None,
 ) -> int:
     try:
         if profile:
@@ -81,7 +94,7 @@ def _run_once(
             "final_response": "",
             "dry_run": True,
         }
-        _emit_json(payload)
+        _emit_json(payload, output=output)
         return 0
 
     if json_output:
@@ -96,10 +109,10 @@ def _run_once(
             "final_response": (result.get("final_response") or "").strip(),
             "dry_run": False,
         }
-        _emit_json(payload)
+        _emit_json(payload, output=output)
         return 0
 
-    print((result.get("final_response") or "").strip())
+    _emit((result.get("final_response") or "").strip(), output=output)
     return 0
 
 
@@ -210,6 +223,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Max records/sessions to show for --history/--list-sessions.",
     )
     parser.add_argument(
+        "--output",
+        metavar="PATH",
+        help="Write command output to a file instead of stdout (creates parent dirs).",
+    )
+    parser.add_argument(
         "--serve",
         action="store_true",
         help="Start the FastAPI server instead of running a single request.",
@@ -219,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.config:
-        _emit_json(settings.safe_dict())
+        _emit_json(settings.safe_dict(), output=args.output)
         return 0
 
     if args.show_profile:
@@ -228,18 +246,18 @@ def main(argv: list[str] | None = None) -> int:
         except KeyError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
-        print(prompt)
+        _emit(prompt, output=args.output)
         return 0
 
     if args.clear_memory:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
         deleted = store.clear(session_id=args.session_id)
         scope = f"session '{args.session_id}'" if args.session_id else "all sessions"
-        print(json.dumps({"deleted": deleted, "scope": scope}, ensure_ascii=False))
+        _emit_json({"deleted": deleted, "scope": scope}, output=args.output)
         return 0
 
     if args.list_profiles:
-        print(json.dumps(list_profiles(), ensure_ascii=False, indent=2))
+        _emit_json(list_profiles(), output=args.output)
         return 0
 
     if args.list_sessions:
@@ -247,16 +265,16 @@ def main(argv: list[str] | None = None) -> int:
         sessions = store.list_session_summaries()
         if args.limit > 0:
             sessions = sessions[-args.limit :]
-        print(json.dumps(sessions, ensure_ascii=False, indent=2))
+        _emit_json(sessions, output=args.output)
         return 0
 
     if args.history:
         store = JSONLMemoryStore(settings.hivemind_memory_path)
         records = store.load(limit=args.limit, session_id=args.session_id)
-        if args.history_format == "markdown":
-            print(render_history_markdown(records, session_id=args.session_id))
-        else:
-            print(json.dumps(records, ensure_ascii=False, indent=2))
+        _emit(
+            render_history(records, format=args.history_format, session_id=args.session_id),
+            output=args.output,
+        )
         return 0
 
     if args.serve:
@@ -293,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
                 temperature=args.temperature,
                 dry_run=args.dry_run,
                 json_output=args.json,
+                output=args.output,
             )
             if code != 0:
                 return code
@@ -320,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         temperature=args.temperature,
         dry_run=args.dry_run,
         json_output=args.json,
+        output=args.output,
     )
 
 

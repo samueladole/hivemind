@@ -3,14 +3,14 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from hivemind import __version__
 from hivemind.config import settings
 from hivemind.graph import run_hivemind, run_profile
 from hivemind.memory import JSONLMemoryStore
-from hivemind.memory.jsonl import render_history_markdown
+from hivemind.memory.jsonl import render_history
 from hivemind.prompts.catalog import get_profile_prompt, list_profiles
 
 
@@ -136,8 +136,28 @@ def get_history(
     store = JSONLMemoryStore(settings.hivemind_memory_path)
     records = store.load(limit=limit, session_id=session_id)
     if format == "markdown":
-        return PlainTextResponse(render_history_markdown(records, session_id=session_id), media_type="text/markdown")
+        return PlainTextResponse(render_history(records, format="markdown", session_id=session_id), media_type="text/markdown")
     return HistoryResponse(session_id=session_id, records=records)
+
+
+@app.get("/history/export")
+def export_history(
+    session_id: str | None = Query(default=None),
+    limit: int = Query(default=0, ge=0),
+    format: str = Query(default="markdown", pattern="^(json|markdown)$"),
+) -> Response:
+    """Download history as a file attachment (all records by default)."""
+    store = JSONLMemoryStore(settings.hivemind_memory_path)
+    records = store.load(limit=limit, session_id=session_id)
+    content = render_history(records, format=format, session_id=session_id)
+    ext = "md" if format == "markdown" else "json"
+    media_type = "text/markdown" if format == "markdown" else "application/json"
+    filename = f"hivemind-history.{ext}"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/profiles", response_model=ProfilesResponse)

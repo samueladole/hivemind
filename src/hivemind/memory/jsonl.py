@@ -60,6 +60,20 @@ def render_history_markdown(records: list[dict[str, Any]], *, session_id: str | 
     return "\n".join(lines).rstrip() + "\n"
 
 
+def render_history(
+    records: list[dict[str, Any]],
+    *,
+    format: str = "json",
+    session_id: str | None = None,
+) -> str:
+    """Render history records as JSON or Markdown."""
+    if format == "markdown":
+        return render_history_markdown(records, session_id=session_id)
+    if format == "json":
+        return json.dumps(records, ensure_ascii=False, indent=2) + "\n"
+    raise ValueError(f"Unknown history format '{format}'. Expected 'json' or 'markdown'.")
+
+
 class JSONLMemoryStore(MemoryStore):
     """Append-only JSONL memory store.
 

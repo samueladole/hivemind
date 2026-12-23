@@ -111,6 +111,9 @@ uv run hivemind --provider openai --model gpt-4o-mini --temperature 0 "Write a P
 
 # Disable memory for this run
 uv run hivemind --no-memory "Draft a short project README outline"
+
+# Write command output to a file instead of stdout (works with --json, --history, --config, etc.)
+uv run hivemind --json --output out/result.json "Summarize LangGraph state graphs"
 ```
 
 ### Single-profile mode (no orchestrator)
@@ -153,6 +156,10 @@ uv run hivemind --history --session-id my-session --limit 20
 # Show history (Markdown)
 uv run hivemind --history --session-id my-session --history-format markdown
 
+# Export history to a file (JSON or Markdown)
+uv run hivemind --history --output exports/history.json
+uv run hivemind --history --history-format markdown --output exports/history.md
+
 # Clear one session's memory
 uv run hivemind --clear-memory --session-id my-session
 
@@ -184,6 +191,7 @@ Start the server (`uv run hivemind --serve`) and use these endpoints:
 - `GET /profiles/{name}` - fetch a profile prompt
 - `GET /sessions` - list stored sessions with record counts/timestamps
 - `GET /history?session_id=&limit=&format=json|markdown` - fetch run history
+- `GET /history/export?session_id=&limit=&format=markdown|json` - download history as a file attachment (`limit=0` means all records)
 - `DELETE /history?session_id=` - clear all or one session's memory
 
 ### Example: orchestrated run
